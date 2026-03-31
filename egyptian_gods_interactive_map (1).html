@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>埃及众神交互图谱 - Egyptian Gods Interactive Map</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%);
+            color: #f0f0f0;
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        .container {
+            display: flex;
+            height: 100vh;
+        }
+
+        /* 侧边栏 */
+        .sidebar {
+            width: 320px;
+            background: rgba(20, 20, 40, 0.95);
+            border-right: 2px solid #d4af37;
+            padding: 20px;
+            overflow-y: auto;
+            box-shadow: 5px 0 20px rgba(0,0,0,0.5);
+        }
+
+        .sidebar h1 {
+            color: #d4af37;
+            font-size: 24px;
+            margin-bottom: 10px;
+            text-align: center;
+            border-bottom: 2px solid #d4af37;
+            padding-bottom: 10px;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #888;
+            font-size: 12px;
+            margin-bottom: 20px;
+        }
+
+        /* 视图切换 */
+        .view-tabs {
+            display: flex;
+            gap: 5px;
+            margin-bottom: 20px;
+        }
+
+        .tab-btn {
+            flex: 1;
+            padding: 10px;
+            background: #1a1a2e;
+            border: 1px solid #d4af37;
+            color: #d4af37;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-size: 12px;
+            border-radius: 5px;
+        }
+
+        .tab-btn:hover, .tab-btn.active {
+            background: #d4af37;
+            color: #0f0c29;
+        }
+
+        /* 筛选器 */
+        .filter-section {
+            margin-bottom: 20px;
+        }
+
+        .filter-title {
+            color: #d4af37;
+            font-size: 14px;
+            margin-bottom: 10px;
+            font-weight: bold;
+        }
+
+        .filter-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+        }
+
+        .tag {
+            padding: 5px 10px;
+            background: #1a1a2e;
+            border: 1px solid #444;
+            border-radius: 15px;
+            font-size: 11px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .tag:hover, .tag.active {
+            background: #d4af37;
+            color: #0f0c29;
+            border-color: #d4af37;
+        }
+
+        /* 神祇详情面板 */
+        .god-detail {
+            background: rgba(212, 175, 55, 0.1);
+            border: 1px solid #d4af37;
+            border-radius: 10px;
+            padding: 15px;
+            margin-top: 20px;
+            display: none;
+        }
+
+        .god-detail.active {
+            display: block;
+            animation: fadeIn 0.5s;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .god-name {
+            color: #d4af37;
+            font-size: 20px;
+            margin-bottom: 5px;
+        }
+
+        .god-egyptian {
+            color: #888;
+            font-size: 12px;
+            font-style: italic;
+            margin-bottom: 10px;
+        }
+
+        .god-info-item {
+            margin: 8px 0;
+            font-size: 13px;
+            line-height: 1.4;
+        }
+
+        .god-info-label {
+            color: #d4af37;
+            font-weight: bold;
+        }
+
+        /* 主画布 */
+        .main-content {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+        }
+
+        #graph-svg {
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+        }
+
+        #graph-svg:active {
+            cursor: grabbing;
+        }
+
+        /* 提示框 */
+        .tooltip {
+            position: absolute;
+            padding: 10px;
+            background: rgba(0, 0, 0, 0.9);
+            border: 1px solid #d4af37;
+            border-radius: 5px;
+            pointer-events: none;
+            font-size: 12px;
+            max-width: 200px;
+            z-index: 1000;
+            display: none;
+        }
+
+        /* 图例 */
+        .legend {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(20, 20, 40, 0.9);
+            padding: 15px;
+            border-radius: 10px;
+            border: 1px solid #d4af37;
+        }
+
+        .legend-title {
+            color: #d4af37;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin: 5px 0;
+            font-size: 12px;
+        }
+
+        .legend-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+
+        /* 控制按钮 */
+        .controls {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            display: flex;
+            gap: 10px;
+        }
+
+        .control-btn {
+            width: 40px;
+            height: 40px;
+            background: rgba(212, 175, 55, 0.2);
+            border: 1px solid #d4af37;
+            color: #d4af37;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 18px;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .control-btn:hover {
+            background: #d4af37;
+            color: #0f0c29;
+        }
+
+        /* 时间线样式 */
+        .timeline-container {
+            display: none;
+            padding: 20px;
+            overflow-y: auto;
+            height: 100%;
+        }
+
+        .timeline-item {
+            display: flex;
+            margin-bottom: 30px;
+            position: relative;
+        }
+
+        .timeline-period {
+            width: 100px;
+            color: #d4af37;
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        .timeline-content {
+            flex: 1;
+            background: rgba(212, 175, 55, 0.1);
+            padding: 15px;
+            border-radius: 10px;
+            border-left: 3px solid #d4af37;
+        }
+
+        .timeline-title {
+            color: #d4af37;
+            font-size: 16px;
+            margin-bottom: 5px;
+        }
+
+        .timeline-desc {
+            font-size: 13px;
+            line-height: 1.5;
+            color: #ccc;
+        }
+
+        /* 响应式 */
+        @media (max-width: 768px) {
+            .sidebar {
+                width: 280px;
+                position: absolute;
+                z-index: 1000;
+                transform: translateX(-100%);
+                transition: transform 0.3s ease;
+                height: 100vh;
+                top: 0;
+                left: 0;
+            }
+            .sidebar.open {
+                transform: translateX(0);
+            }
+            /* 添加遮罩层 */
+            .sidebar-overlay {
+                display: none;
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 100%;
+                height: 100%;
+                background: rgba(0,0,0,0.5);
+                z-index: 999;
+            }
+            .sidebar-overlay.active {
+                display: block;
+            }
+        }
+
+        /* 加载动画 */
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 24px;
+            color: #d4af37;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 侧边栏 -->
+        <div class="sidebar">
+            <h1>⚱️ 埃及众神图谱</h1>
+            <div class="subtitle">Interactive Egyptian Pantheon</div>
+
+            <!-- 视图切换 -->
+            <div class="view-tabs">
+                <button class="tab-btn active" onclick="switchView('network')">关系网络</button>
+                <button class="tab-btn" onclick="switchView('tree')">家族树</button>
+                <button class="tab-btn" onclick="switchView('timeline')">时间线</button>
+            </div>
+
+            <!-- 筛选器 -->
+            <div class="filter-section">
+                <div class="filter-title">按神系筛选</div>
+                <div class="filter-tags">
+                    <span class="tag active" data-filter="all">全部</span>
+                    <span class="tag" data-filter="ennead">九柱神</span>
+                    <span class="tag" data-filter="ogdoad">八神团</span>
+                    <span class="tag" data-filter="solar">太阳神</span>
+                    <span class="tag" data-filter="memphis">孟菲斯</span>
+                    <span class="tag" data-filter="theban">底比斯</span>
+                </div>
+            </div>
+
+            <div class="filter-section">
+                <div class="filter-title">按职能筛选</div>
+                <div class="filter-tags">
+                    <span class="tag" data-filter="creation">创世</span>
+                    <span class="tag" data-filter="death">冥界</span>
+                    <span class="tag" data-filter="protection">守护</span>
+                    <span class="tag" data-filter="wisdom">智慧</span>
+                    <span class="tag" data-filter="war">战争</span>
+                </div>
+            </div>
+
+            <!-- 神祇详情 -->
+            <div class="god-detail" id="godDetail">
+                <div class="god-name" id="detailName">选择一位神祇</div>
+                <div class="god-egyptian" id="detailEgyptian"></div>
+                <div class="god-info-item">
+                    <span class="god-info-label">神系：</span>
+                    <span id="detailPantheon"></span>
+                </div>
+                <div class="god-info-item">
+                    <span class="god-info-label">职能：</span>
+                    <span id="detailDomain"></span>
+                </div>
+                <div class="god-info-item">
+                    <span class="god-info-label">象征：</span>
+                    <span id="detailSymbol"></span>
+                </div>
+                <div class="god-info-item">
+                    <span class="god-info-label">形象：</span>
+                    <span id="detailAppearance"></span>
+                </div>
+                <div class="god-info-item">
+                    <span class="god-info-label">简介：</span>
+                    <span id="detailDesc"></span>
+                </div>
+            </div>
+
+            <div style="margin-top: 30px; padding: 15px; background: rgba(0,0,0,0.3); border-radius: 10px; font-size: 12px; color: #888; line-height: 1.6;">
+                <strong style="color: #d4af37;">操作提示：</strong><br>
+                • 滚轮缩放图谱<br>
+                • 拖拽移动画布<br>
+                • 点击节点查看详情<br>
+                • 拖拽节点调整位置<br>
+                • 使用筛选器过滤神祇
+            </div>
+        </div>
+
+        <!-- 主内容区 -->
+        <div class="main-content">
+            <svg id="graph-svg"></svg>
+            <div class="loading" id="loading">正在加载神系数据...</div>
+
+            <!-- 时间线容器 -->
+            <div class="timeline-container" id="timelineContainer"></div>
+
+            <!-- 控制按钮 -->
+            <div class="controls">
+                <button class="control-btn" onclick="resetZoom()" title="重置视图">⟲</button>
+                <button class="control-btn" onclick="toggleSidebar()" title="切换侧边栏">☰</button>
+            </div>
+
+            <!-- 图例 -->
+            <div class="legend">
+                <div class="legend-title">神系图例</div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #FFD700;"></div>
+                    <span>九柱神 (Ennead)</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #FF6B6B;"></div>
+                    <span>八神团 (Ogdoad)</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #4ECDC4;"></div>
+                    <span>太阳神系</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #95E1D3;"></div>
+                    <span>孟菲斯神系</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #F38181;"></div>
+                    <span>底比斯神系</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #AA96DA;"></div>
+                    <span>其他神祇</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="tooltip" id="tooltip"></div>
+
+    <script>
+        // 神祇数据
+        const godsData = {
+            nodes: [
+                // 九柱神 (Ennead)
+                { id: "atum", name: "阿图姆", egyptian: "Atum", pantheon: "ennead", domain: "创世、落日", symbol: "双冠、蛇", appearance: "人形，戴上下埃及双冠", desc: "赫里奥波利斯创世神，自我孕育从原初之水中诞生，创造了第一对孪生神舒与泰芙努特。", group: 1, radius: 35 },
+                { id: "shu", name: "舒", egyptian: "Shu", pantheon: "ennead", domain: "空气、风、光明", symbol: "羽毛", appearance: "人形，头顶鸵鸟羽毛", desc: "空气之神，将天空女神努特和大地神盖布分开，维持宇宙秩序。", group: 1, radius: 25 },
+                { id: "tefnut", name: "泰芙努特", egyptian: "Tefnut", pantheon: "ennead", domain: "雨水、湿气", symbol: "狮、日轮", appearance: "狮首人身，头顶眼镜蛇日轮", desc: "雨水女神，舒的孪生姐妹和妻子，代表干燥与湿润的平衡。", group: 1, radius: 25 },
+                { id: "geb", name: "盖布", egyptian: "Geb", pantheon: "ennead", domain: "大地", symbol: "鹅、绿色", appearance: "鹅头人身或绿色皮肤人形", desc: "大地之神，努特的丈夫，奥西里斯等四神的父亲，掌管地震和丰饶。", group: 1, radius: 28 },
+                { id: "nut", name: "努特", egyptian: "Nut", pantheon: "ennead", domain: "天空、星辰", symbol: "星辰、弓", appearance: "蓝色身体布满星辰，弓身覆盖大地", desc: "天空女神，每天吞噬太阳夜晚吐出，奥西里斯的母亲，法老的保护者。", group: 1, radius: 28 },
+                { id: "osiris", name: "奥西里斯", egyptian: "Osiris", pantheon: "ennead", domain: "冥界、复活、农业", symbol: "权杖、连枷、阿特芙冠", appearance: "木乃伊形，绿脸，持权杖", desc: "冥界主宰，被弟弟赛特谋杀后复活成为永恒之王，象征死后的审判与重生。", group: 1, radius: 32 },
+                { id: "isis", name: "伊西斯", egyptian: "Isis/Aset", pantheon: "ennead", domain: "魔法、母性、王权", symbol: "王座、安卡", appearance: "头戴王座象形冠的女人", desc: "最伟大的女神，掌握秘密之名，保护荷鲁斯长大为父报仇，后成为全能母神。", group: 1, radius: 30 },
+                { id: "seth", name: "赛特", egyptian: "Set/Seth", pantheon: "ennead", domain: "混乱、沙漠、风暴", symbol: "赛特兽", appearance: "豺首或土猪头，长耳直立", desc: "力量与混乱之神，谋杀兄长奥西里斯，与荷鲁斯争夺王位，后成为拉的护卫。", group: 1, radius: 28 },
+                { id: "nephthys", name: "奈芙蒂斯", egyptian: "Nephthys", pantheon: "ennead", domain: "亡灵守护、哀悼", symbol: "房屋、篮子", appearance: "头顶房屋象形冠的女人", desc: "赛特的妻子，伊西斯的姐妹，帮助伊西斯收集奥西里斯的尸块，守护亡灵。", group: 1, radius: 25 },
+                { id: "horus", name: "荷鲁斯", egyptian: "Horus", pantheon: "ennead", domain: "王权、天空、战争", symbol: "鹰、荷鲁斯之眼", appearance: "鹰头人身，头戴双冠", desc: "王权之神，伊西斯与奥西里斯之子，击败赛特成为上下埃及之王，法老的化身。", group: 1, radius: 30 },
+                { id: "anubis", name: "阿努比斯", egyptian: "Anubis/Anpu", pantheon: "ennead", domain: "木乃伊制作、亡灵引导", symbol: "豺、黑色", appearance: "豺头或狗头人身，黑皮肤", desc: "亡灵守护神，制作第一具木乃伊，引导亡灵进入冥界，称量心脏与羽毛。", group: 1, radius: 26 },
+
+                // 八神团 (Ogdoad)
+                { id: "nun", name: "努恩", egyptian: "Nun/Nu", pantheon: "ogdoad", domain: "原初之水", symbol: "青蛙", appearance: "蛙首人身或青蛙", desc: "代表创世前的原初之水，八神团之首，与娜乌涅特构成第一对神祇。", group: 2, radius: 24 },
+                { id: "naunet", name: "娜乌涅特", egyptian: "Naunet", pantheon: "ogdoad", domain: "原初之水", symbol: "蛇", appearance: "蛇首人身或蛇", desc: "努恩的女性对应，代表原初之水的阴性面。", group: 2, radius: 22 },
+                { id: "heh", name: "赫赫", egyptian: "Heh", pantheon: "ogdoad", domain: "无限空间、永恒", symbol: "青蛙", appearance: "蛙首人身", desc: "代表无限空间与永恒，与哈乌赫特构成空间之神对。", group: 2, radius: 22 },
+                { id: "hauhet", name: "哈乌赫特", egyptian: "Hauhet", pantheon: "ogdoad", domain: "无限空间", symbol: "蛇", appearance: "蛇首人身", desc: "赫赫的女性对应，代表无限的物质与空间。", group: 2, radius: 20 },
+                { id: "kek", name: "凯库", egyptian: "Kek", pantheon: "ogdoad", domain: "黑暗", symbol: "青蛙", appearance: "蛙首人身", desc: "代表创世前的黑暗，与考凯特构成黑暗之神对。", group: 2, radius: 22 },
+                { id: "kauket", name: "考凯特", egyptian: "Kauket", pantheon: "ogdoad", domain: "黑暗", symbol: "蛇", appearance: "蛇首人身", desc: "凯库的女性对应，代表黑暗的阴性面。", group: 2, radius: 20 },
+                { id: "amun_ogdoad", name: "阿蒙(原初)", egyptian: "Amun", pantheon: "ogdoad", domain: "空气、隐藏", symbol: "青蛙", appearance: "蛙首人身", desc: "八神团中的空气之神，代表隐藏与不可见的力量，后发展为伟大的阿蒙神。", group: 2, radius: 24 },
+                { id: "amaunet", name: "阿玛乌涅特", egyptian: "Amaunet", pantheon: "ogdoad", domain: "空气", symbol: "蛇", appearance: "蛇首人身", desc: "阿蒙的女性对应，代表空气的阴性面。", group: 2, radius: 20 },
+
+                // 太阳神系
+                { id: "ra", name: "拉", egyptian: "Ra/Re", pantheon: "solar", domain: "太阳、创造、王权", symbol: "日轮、鹰", appearance: "鹰头人身，头顶日轮与眼镜蛇", desc: "正午太阳神，最高神，众神之父，每日乘太阳船穿越天空与冥界。", group: 3, radius: 38 },
+                { id: "khepri", name: "凯普利", egyptian: "Khepri", pantheon: "solar", domain: "晨日、重生", symbol: "圣甲虫", appearance: "圣甲虫头人身或纯圣甲虫", desc: "日出之神，代表太阳的重生与更新，推动太阳球升起。", group: 3, radius: 26 },
+                { id: "aten", name: "阿顿", egyptian: "Aten", pantheon: "solar", domain: "太阳圆盘", symbol: "日轮光芒", appearance: "日轮放射光芒末端有手", desc: "阿肯那顿改革时期的唯一神，代表太阳圆盘本身，超越一切传统神祇。", group: 3, radius: 28 },
+                { id: "amun_ra", name: "阿蒙-拉", egyptian: "Amun-Ra", pantheon: "solar", domain: "太阳、空气、王权", symbol: "日轮、双羽冠", appearance: "人形，头戴双羽冠和日轮", desc: "新王国时期最高神，融合阿蒙的创造力与拉的太阳力量，众神之王。", group: 3, radius: 36 },
+
+                // 孟菲斯神系
+                { id: "ptah", name: "普塔", egyptian: "Ptah", pantheon: "memphis", domain: "工匠、创造、艺术", symbol: "杰德柱、安卡", appearance: "木乃伊形，手持权杖", desc: "孟菲斯主神，通过'心'与'舌'的创造力创世，工匠与艺术家的保护神。", group: 4, radius: 32 },
+                { id: "sekhemt", name: "塞赫美特", egyptian: "Sekhmet", pantheon: "memphis", domain: "战争、瘟疫、治愈", symbol: "狮、日轮", appearance: "狮首人身，头顶日轮与眼镜蛇", desc: "普塔的妻子，凶猛的狮女神，拉的复仇之眼，能释放瘟疫也能治愈。", group: 4, radius: 28 },
+                { id: "nefertem", name: "奈费尔泰姆", egyptian: "Nefertem", pantheon: "memphis", domain: "香水、莲花、美丽", symbol: "莲花", appearance: "头戴莲花的年轻男子", desc: "普塔与塞赫美特之子，象征日出时的莲花，代表美丽与香水。", group: 4, radius: 24 },
+                { id: "imhotep", name: "伊姆霍特普", egyptian: "Imhotep", pantheon: "memphis", domain: "医学、智慧、建筑", symbol: "纸草卷", appearance: "坐着的学者形象", desc: "历史上真实存在的大臣，后被神化为医药之神，左塞尔金字塔的设计者。", group: 4, radius: 26 },
+
+                // 底比斯神系
+                { id: "amun_theban", name: "阿蒙", egyptian: "Amun", pantheon: "theban", domain: "空气、隐藏、王权", symbol: "双羽冠", appearance: "人形，头戴双羽冠", desc: "底比斯主神，'隐藏者'，新王国时期升为众神之王，与拉融合。", group: 5, radius: 34 },
+                { id: "mut", name: "穆特", egyptian: "Mut", pantheon: "theban", domain: "母性、女王", symbol: "秃鹫、狮", appearance: "头戴上下埃及双冠的女人", desc: "阿蒙的妻子，'母亲'之意，代表王权与母性，底比斯三神之一。", group: 5, radius: 28 },
+                { id: "khonsu", name: "孔苏", egyptian: "Khonsu", pantheon: "theban", domain: "月亮、时间、治愈", symbol: "月轮、孩童", appearance: "木乃伊孩童，头顶月轮", desc: "阿蒙与穆特之子，月神，掌管时间与治愈，能驱逐邪灵。", group: 5, radius: 26 },
+                { id: "montu", name: "蒙图", egyptian: "Montu", pantheon: "theban", domain: "战争", symbol: "鹰、公牛", appearance: "鹰头人身，头戴日轮与双羽", desc: "底比斯战神，鹰神，代表法老的军事力量与征服。", group: 5, radius: 26 },
+
+                // 其他重要神祇
+                { id: "thoth", name: "托特", egyptian: "Thoth/Djehuti", pantheon: "other", domain: "月亮、智慧、书写", symbol: "朱鹮、狒狒、月轮", appearance: "朱鹮头或狒狒形，手持笔和纸草", desc: "智慧之神，书写、魔法与月亮之神，八神团仲裁者，记录亡灵审判。", group: 6, radius: 30 },
+                { id: "hathor", name: "哈托尔", egyptian: "Hathor", pantheon: "other", domain: "爱、音乐、欢乐、亡灵", symbol: "牛、日轮、西斯特鲁姆", appearance: "牛首或头戴牛角日轮的女人", desc: "爱与欢乐女神，亡灵的欢迎者，伊西斯的另一形态，代表母性与再生。", group: 6, radius: 28 },
+                { id: "maat", name: "玛阿特", egyptian: "Maat", pantheon: "other", domain: "真理、正义、秩序", symbol: "鸵鸟羽毛", appearance: "头戴鸵鸟羽毛或仅为羽毛", desc: "宇宙秩序与真理的化身，亡灵审判中心脏与之称重，法老统治的基石。", group: 6, radius: 26 },
+                { id: "sobek", name: "索贝克", egyptian: "Sobek", pantheon: "other", domain: "尼罗河、法老权力", symbol: "鳄鱼", appearance: "鳄首人身", desc: "鳄鱼神，与法老权力和尼罗河泛滥相关，具有攻击性与保护性双重特质。", group: 6, radius: 24 },
+                { id: "bes", name: "贝斯", egyptian: "Bes", pantheon: "other", domain: "家庭、生育、娱乐", symbol: "矮人、狮子", appearance: "矮人形，大耳朵，狮子鬃毛，吐舌", desc: "家庭保护神，驱邪避灾，保护孕妇与儿童，带来欢乐与音乐。", group: 6, radius: 22 },
+                { id: "taweret", name: "塔沃里特", egyptian: "Taweret", pantheon: "other", domain: "孕妇、分娩", symbol: "河马、鳄鱼", appearance: "直立河马，鳄鱼背，狮足", desc: "孕妇与分娩保护神，凶猛外表下是温柔的保护者，守护母婴安全。", group: 6, radius: 22 },
+                { id: "serket", name: "塞尔凯特", egyptian: "Serqet/Serket", pantheon: "other", domain: "毒物、治愈、亡灵", symbol: "蝎子", appearance: "头顶蝎子的女人或蝎子尾", desc: "蝎子女神，保护亡灵免受毒物侵害，治愈毒伤，守护卡诺匹克罐。", group: 6, radius: 22 },
+                { id: "anuket", name: "阿努凯特", egyptian: "Anuket", pantheon: "other", domain: "尼罗河瀑布", symbol: "羚羊", appearance: "头戴鸵鸟羽毛与羚羊角的女人", desc: "尼罗河第一瀑布女神，与克奴姆和萨提特组成象岛三神。", group: 6, radius: 20 },
+                { id: "khnum", name: "克奴姆", egyptian: "Khnum", pantheon: "other", domain: "尼罗河源头、陶工", symbol: "羊", appearance: "羊首人身", desc: "象岛主神，陶工之神，用陶轮塑造人类身体与卡（灵魂）。", group: 6, radius: 24 },
+                { id: "seshat", name: "塞莎特", egyptian: "Seshat", pantheon: "other", domain: "书写、建筑、天文", symbol: "七角星、笔", appearance: "头顶七角星的女人，手持笔", desc: "书写女神，托特之女/妻，记录法老功绩，掌管建筑与天文。", group: 6, radius: 22 },
+                { id: "nekhbet", name: "奈赫贝特", egyptian: "Nekhbet", pantheon: "other", domain: "上埃及保护", symbol: "秃鹫", appearance: "秃鹫或戴秃鹫冠的女人", desc: "上埃及保护神，秃鹫女神，与瓦吉特共同保护法老。", group: 6, radius: 22 },
+                { id: "wadjet", name: "瓦吉特", egyptian: "Wadjet", pantheon: "other", domain: "下埃及保护", symbol: "眼镜蛇", appearance: "蛇首或戴红冠的女人", desc: "下埃及保护神，眼镜蛇女神，与奈赫贝特共同保护法老，乌拉埃乌斯冠。", group: 6, radius: 22 },
+                { id: "apep", name: "阿波菲斯", egyptian: "Apep/Apophis", pantheon: "other", domain: "混沌、黑暗", symbol: "巨蛇", appearance: "巨大的蛇", desc: "混沌巨蛇，拉的死敌，每晚试图吞噬太阳船，代表非存在与毁灭。", group: 6, radius: 28 }
+            ],
+            links: [
+                // 九柱神家族关系
+                { source: "atum", target: "shu", type: "created", label: "创造" },
+                { source: "atum", target: "tefnut", type: "created", label: "创造" },
+                { source: "shu", target: "tefnut", type: "sibling", label: "兄妹/夫妻" },
+                { source: "shu", target: "geb", type: "created", label: "创造" },
+                { source: "shu", target: "nut", type: "created", label: "创造" },
+                { source: "tefnut", target: "geb", type: "created", label: "创造" },
+                { source: "tefnut", target: "nut", type: "created", label: "创造" },
+                { source: "geb", target: "nut", type: "sibling", label: "兄妹/夫妻" },
+                { source: "geb", target: "osiris", type: "parent", label: "父" },
+                { source: "geb", target: "isis", type: "parent", label: "父" },
+                { source: "geb", target: "seth", type: "parent", label: "父" },
+                { source: "geb", target: "nephthys", type: "parent", label: "父" },
+                { source: "nut", target: "osiris", type: "parent", label: "母" },
+                { source: "nut", target: "isis", type: "parent", label: "母" },
+                { source: "nut", target: "seth", type: "parent", label: "母" },
+                { source: "nut", target: "nephthys", type: "parent", label: "母" },
+                { source: "osiris", target: "isis", type: "sibling", label: "兄妹/夫妻" },
+                { source: "seth", target: "nephthys", type: "sibling", label: "兄妹/夫妻" },
+                { source: "osiris", target: "horus", type: "parent", label: "父" },
+                { source: "isis", target: "horus", type: "parent", label: "母" },
+                { source: "osiris", target: "anubis", type: "parent", label: "父(一说)" },
+                { source: "nephthys", target: "anubis", type: "parent", label: "母" },
+                { source: "seth", target: "horus", type: "enemy", label: "叔侄/敌对" },
+                { source: "osiris", target: "seth", type: "enemy", label: "兄弟/谋杀" },
+
+                // 八神团关系
+                { source: "nun", target: "naunet", type: "pair", label: "神对" },
+                { source: "heh", target: "hauhet", type: "pair", label: "神对" },
+                { source: "kek", target: "kauket", type: "pair", label: "神对" },
+                { source: "amun_ogdoad", target: "amaunet", type: "pair", label: "神对" },
+                { source: "nun", target: "atum", type: "environment", label: "原初之水" },
+
+                // 太阳神系关系
+                { source: "ra", target: "atum", type: "aspect", label: "同一神" },
+                { source: "ra", target: "khepri", type: "aspect", label: "晨日形态" },
+                { source: "ra", target: "amun_ra", type: "fusion", label: "融合" },
+                { source: "amun_theban", target: "amun_ra", type: "fusion", label: "融合" },
+                { source: "ra", target: "aten", type: "aspect", label: "日轮本身" },
+                { source: "ra", target: "maat", type: "daughter", label: "女儿" },
+                { source: "ra", target: "shu", type: "aspect", label: "气息" },
+                { source: "ra", target: "tefnut", type: "aspect", label: "眼睛" },
+                { source: "ra", target: "sekhemt", type: "aspect", label: "复仇之眼" },
+                { source: "ra", target: "hathor", type: "aspect", label: "另一形态" },
+                { source: "ra", target: "apep", type: "enemy", label: "死敌" },
+
+                // 孟菲斯神系
+                { source: "ptah", target: "sekhemt", type: "spouse", label: "夫妻" },
+                { source: "ptah", target: "nefertem", type: "parent", label: "父" },
+                { source: "sekhemt", target: "nefertem", type: "parent", label: "母" },
+                { source: "ptah", target: "osiris", type: "aspect", label: "冥界形态" },
+
+                // 底比斯神系
+                { source: "amun_theban", target: "mut", type: "spouse", label: "夫妻" },
+                { source: "amun_theban", target: "khonsu", type: "parent", label: "父" },
+                { source: "mut", target: "khonsu", type: "parent", label: "母" },
+                { source: "amun_theban", target: "montu", type: "aspect", label: "战神形态" },
+
+                // 其他重要关系
+                { source: "thoth", target: "maat", type: "spouse", label: "夫妻" },
+                { source: "thoth", target: "horus", type: "helper", label: "辅佐" },
+                { source: "thoth", target: "osiris", type: "helper", label: "记录" },
+                { source: "hathor", target: "horus", type: "spouse", label: "夫妻" },
+                { source: "hathor", target: "isis", type: "aspect", label: "另一形态" },
+                { source: "anubis", target: "osiris", type: "helper", label: "木乃伊制作" },
+                { source: "isis", target: "nephthys", type: "sibling", label: "姐妹" },
+                { source: "seth", target: "osiris", type: "sibling", label: "兄弟" },
+                { source: "khnum", target: "anuket", type: "spouse", label: "夫妻" },
+                { source: "thoth", target: "seshat", type: "spouse", label: "夫妻/父女" },
+                { source: "geb", target: "shu", type: "enemy", label: "分离" },
+                { source: "nut", target: "shu", type: "enemy", label: "分离" },
+                { source: "nekhbet", target: "wadjet", type: "sibling", label: "双女" },
+                { source: "osiris", target: "isis", type: "spouse", label: "夫妻" },
+                { source: "horus", target: "hathor", type: "spouse", label: "夫妻" }
+            ]
+        };
+
+        // 颜色配置
+        const colors = {
+            1: "#FFD700", // 九柱神 - 金色
+            2: "#FF6B6B", // 八神团 - 红色
+            3: "#4ECDC4", // 太阳神 - 青色
+            4: "#95E1D3", // 孟菲斯 - 薄荷绿
+            5: "#F38181", // 底比斯 - 粉红
+            6: "#AA96DA"  // 其他 - 紫色
+        };
+
+        let simulation, svg, g, zoom;
+        let currentView = 'network';
+        let currentFilter = 'all';
+
+        // 初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            initSVG();
+            renderNetwork();
+            initFilters();
+            document.getElementById('loading').style.display = 'none';
+        });
+
+        // 初始化SVG画布
+        function initSVG() {
+            const width = document.getElementById('graph-svg').clientWidth;
+            const height = document.getElementById('graph-svg').clientHeight;
+
+            svg = d3.select("#graph-svg")
+                .attr("viewBox", [0, 0, width, height]);
+
+            zoom = d3.zoom()
+                .scaleExtent([0.1, 4])
+                .on("zoom", (event) => {
+                    if (g) g.attr("transform", event.transform);
+                });
+
+            svg.call(zoom);
+        }
+
+        // 渲染关系网络
+        function renderNetwork() {
+            // 清空画布
+            svg.selectAll("g").remove();
+            if (simulation) simulation.stop();
+
+            g = svg.append("g");
+
+            const width = document.getElementById('graph-svg').clientWidth;
+            const height = document.getElementById('graph-svg').clientHeight;
+
+            // 创建力导向模拟
+            simulation = d3.forceSimulation(godsData.nodes)
+                .force("link", d3.forceLink(godsData.links).id(d => d.id).distance(100))
+                .force("charge", d3.forceManyBody().strength(-300))
+                .force("center", d3.forceCenter(width / 2, height / 2))
+                .force("collision", d3.forceCollide().radius(d => d.radius + 10));
+
+            // 绘制连线
+            const link = g.append("g")
+                .attr("class", "links")
+                .selectAll("line")
+                .data(godsData.links)
+                .join("line")
+                .attr("stroke", "#666")
+                .attr("stroke-opacity", 0.6)
+                .attr("stroke-width", d => {
+                    if (d.type === "parent") return 3;
+                    if (d.type === "spouse") return 2;
+                    return 1;
+                })
+                .attr("stroke-dasharray", d => {
+                    if (d.type === "aspect") return "5,5";
+                    if (d.type === "enemy") return "10,5";
+                    return null;
+                });
+
+            // 添加连线标签
+            const linkLabel = g.append("g")
+                .attr("class", "link-labels")
+                .selectAll("text")
+                .data(godsData.links)
+                .join("text")
+                .attr("font-size", "10px")
+                .attr("fill", "#888")
+                .attr("text-anchor", "middle")
+                .text(d => d.label)
+                .attr("opacity", 0.7);
+
+            // 绘制节点
+            const node = g.append("g")
+                .attr("class", "nodes")
+                .selectAll("g")
+                .data(godsData.nodes)
+                .join("g")
+                .attr("class", "node")
+                .call(d3.drag()
+                    .on("start", dragstarted)
+                    .on("drag", dragged)
+                    .on("end", dragended));
+
+            // 节点圆形
+            node.append("circle")
+                .attr("r", d => d.radius)
+                .attr("fill", d => colors[d.group])
+                .attr("stroke", "#fff")
+                .attr("stroke-width", 2)
+                .attr("cursor", "pointer")
+                .on("mouseover", handleMouseOver)
+                .on("mouseout", handleMouseOut)
+                .on("click", handleClick);
+
+            // 节点图标
+            node.append("text")
+                .attr("dy", "-0.2em")
+                .attr("text-anchor", "middle")
+                .attr("font-size", d => d.radius * 0.8 + "px")
+                .text(d => getIcon(d.id))
+                .attr("pointer-events", "none");
+
+            // 节点名称
+            node.append("text")
+                .attr("dy", d => d.radius + 15)
+                .attr("text-anchor", "middle")
+                .attr("fill", "#fff")
+                .attr("font-size", "12px")
+                .attr("font-weight", "bold")
+                .text(d => d.name)
+                .attr("pointer-events", "none");
+
+            // 模拟更新位置
+            simulation.on("tick", () => {
+                link
+                    .attr("x1", d => d.source.x)
+                    .attr("y1", d => d.source.y)
+                    .attr("x2", d => d.target.x)
+                    .attr("y2", d => d.target.y);
+
+                linkLabel
+                    .attr("x", d => (d.source.x + d.target.x) / 2)
+                    .attr("y", d => (d.source.y + d.target.y) / 2);
+
+                node.attr("transform", d => `translate(${d.x},${d.y})`);
+            });
+        }
+
+        // 获取图标
+        function getIcon(id) {
+            const icons = {
+                "atum": "☀️", "shu": "💨", "tefnut": "💧", "geb": "🌍", "nut": "🌌",
+                "osiris": "⚰️", "isis": "👑", "seth": "🐕", "nephthys": "🏠", "horus": "🦅",
+                "anubis": "🐺", "ra": "☀️", "khepri": "🪲", "aten": "🌞", "amun_ra": "👑",
+                "ptah": "⚒️", "sekhemt": "🦁", "thoth": "📝", "hathor": "🐄", "maat": "⚖️",
+                "nun": "🌊", "amun_theban": "🎭", "mut": "🦅", "khonsu": "🌙", "sobek": "🐊",
+                "bes": "🎪", "taweret": "🦛", "apep": "🐍"
+            };
+            return icons[id] || "⭐";
+        }
+
+        // 拖拽函数
+        function dragstarted(event, d) {
+            if (!event.active) simulation.alphaTarget(0.3).restart();
+            d.fx = d.x;
+            d.fy = d.y;
+        }
+
+        function dragged(event, d) {
+            d.fx = event.x;
+            d.fy = event.y;
+        }
+
+        function dragended(event, d) {
+            if (!event.active) simulation.alphaTarget(0);
+            d.fx = null;
+            d.fy = null;
+        }
+
+        // 鼠标悬停
+        function handleMouseOver(event, d) {
+            const tooltip = document.getElementById('tooltip');
+            tooltip.style.display = 'block';
+            tooltip.style.left = event.pageX + 10 + 'px';
+            tooltip.style.top = event.pageY - 10 + 'px';
+            tooltip.innerHTML = `
+                <strong style="color: #d4af37;">${d.name}</strong> (${d.egyptian})<br>
+                <span style="color: #888;">${d.domain}</span>
+            `;
+
+            d3.select(this)
+                .transition()
+                .duration(200)
+                .attr("r", d.radius * 1.2)
+                .attr("stroke", "#d4af37")
+                .attr("stroke-width", 4);
+        }
+
+        function handleMouseOut(event, d) {
+            document.getElementById('tooltip').style.display = 'none';
+            d3.select(this)
+                .transition()
+                .duration(200)
+                .attr("r", d.radius)
+                .attr("stroke", "#fff")
+                .attr("stroke-width", 2);
+        }
+
+        // 点击节点
+        function handleClick(event, d) {
+            showGodDetail(d);
+
+            g.selectAll("line")
+                .attr("stroke-opacity", l => 
+                    (l.source.id === d.id || l.target.id === d.id) ? 1 : 0.1
+                )
+                .attr("stroke", l => 
+                    (l.source.id === d.id || l.target.id === d.id) ? "#d4af37" : "#666"
+                );
+
+            setTimeout(() => {
+                g.selectAll("line")
+                    .attr("stroke-opacity", 0.6)
+                    .attr("stroke", "#666");
+            }, 3000);
+        }
+
+        // 显示神祇详情
+        function showGodDetail(god) {
+            const detail = document.getElementById('godDetail');
+            detail.classList.add('active');
+
+            document.getElementById('detailName').textContent = god.name;
+            document.getElementById('detailEgyptian').textContent = god.egyptian;
+            document.getElementById('detailPantheon').textContent = getPantheonName(god.pantheon);
+            document.getElementById('detailDomain').textContent = god.domain;
+            document.getElementById('detailSymbol').textContent = god.symbol;
+            document.getElementById('detailAppearance').textContent = god.appearance;
+            document.getElementById('detailDesc').textContent = god.desc;
+        }
+
+        function getPantheonName(key) {
+            const names = {
+                "ennead": "九柱神 (Heliopolis)",
+                "ogdoad": "八神团 (Hermopolis)",
+                "solar": "太阳神系",
+                "memphis": "孟菲斯神系",
+                "theban": "底比斯神系",
+                "other": "其他神祇"
+            };
+            return names[key] || key;
+        }
+
+        // 筛选功能
+        function initFilters() {
+            document.querySelectorAll('.tag').forEach(tag => {
+                tag.addEventListener('click', function() {
+                    document.querySelectorAll('.tag').forEach(t => t.classList.remove('active'));
+                    this.classList.add('active');
+
+                    currentFilter = this.dataset.filter;
+                    filterNodes(currentFilter);
+                });
+            });
+        }
+
+        function filterNodes(filter) {
+            if (currentView !== 'network') return; // 只在关系网络视图下筛选
+
+            const nodes = g.selectAll(".node");
+            const links = g.selectAll("line");
+
+            if (filter === 'all') {
+                nodes.transition().duration(500).style("opacity", 1);
+                links.transition().duration(500).style("opacity", 1);
+            } else {
+                nodes.transition().duration(500).style("opacity", d => {
+                    if (filter === 'creation') return d.domain.includes('创世') || d.domain.includes('创造') ? 1 : 0.1;
+                    if (filter === 'death') return d.domain.includes('冥界') || d.domain.includes('亡灵') ? 1 : 0.1;
+                    if (filter === 'protection') return d.domain.includes('保护') || d.domain.includes('守护') ? 1 : 0.1;
+                    if (filter === 'wisdom') return d.domain.includes('智慧') || d.domain.includes('书写') ? 1 : 0.1;
+                    if (filter === 'war') return d.domain.includes('战争') || d.domain.includes('混乱') ? 1 : 0.1;
+                    return d.pantheon === filter ? 1 : 0.1;
+                });
+
+                links.transition().duration(500).style("opacity", 0.1);
+            }
+        }
+
+        // 视图切换 - 完全重写
+        function switchView(view) {
+            currentView = view;
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            event.target.classList.add('active');
+
+            if (view === 'network') {
+                document.getElementById('graph-svg').style.display = 'block';
+                document.getElementById('timelineContainer').style.display = 'none';
+                renderNetwork();
+            } else if (view === 'tree') {
+                document.getElementById('graph-svg').style.display = 'block';
+                document.getElementById('timelineContainer').style.display = 'none';
+                if (simulation) simulation.stop();
+                renderFamilyTree();
+            } else if (view === 'timeline') {
+                document.getElementById('graph-svg').style.display = 'none';
+                document.getElementById('timelineContainer').style.display = 'block';
+                if (simulation) simulation.stop();
+                initTimeline();
+            }
+        }
+
+        // 渲染家族树
+        function renderFamilyTree() {
+            // 清空画布
+            svg.selectAll("g").remove();
+            g = svg.append("g");
+
+            const width = document.getElementById('graph-svg').clientWidth;
+            const height = document.getElementById('graph-svg').clientHeight;
+
+            // 定义家族树数据结构
+            const familyData = {
+                id: "atum", children: [
+                    {
+                        id: "shu", children: [
+                            {
+                                id: "geb", children: [
+                                    { id: "osiris", children: [{ id: "horus" }] },
+                                    { id: "isis" },
+                                    { id: "seth" },
+                                    { id: "nephthys", children: [{ id: "anubis" }] }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        id: "tefnut", children: [
+                            { id: "geb2", name: "盖布" },
+                            { id: "nut", children: [
+                                { id: "osiris2", name: "奥西里斯" },
+                                { id: "isis2", name: "伊西斯" },
+                                { id: "seth2", name: "赛特" },
+                                { id: "nephthys2", name: "奈芙蒂斯" }
+                            ]}
+                        ]
+                    }
+                ]
+            };
+
+            // 创建层次结构
+            const root = d3.hierarchy(familyData);
+
+            // 创建树布局
+            const treeLayout = d3.tree().size([width - 100, height - 150]);
+            treeLayout(root);
+
+            // 绘制连线
+            g.selectAll(".link")
+                .data(root.links())
+                .enter().append("path")
+                .attr("class", "link")
+                .attr("d", d3.linkVertical()
+                    .x(d => d.x)
+                    .y(d => d.y))
+                .attr("fill", "none")
+                .attr("stroke", "#d4af37")
+                .attr("stroke-width", 2);
+
+            // 绘制节点
+            const node = g.selectAll(".node")
+                .data(root.descendants())
+                .enter().append("g")
+                .attr("class", "node")
+                .attr("transform", d => `translate(${d.x},${d.y})`);
+
+            // 获取节点数据
+            function getNodeData(id) {
+                const nodeMap = {
+                    "atum": godsData.nodes.find(n => n.id === "atum"),
+                    "shu": godsData.nodes.find(n => n.id === "shu"),
+                    "tefnut": godsData.nodes.find(n => n.id === "tefnut"),
+                    "geb": godsData.nodes.find(n => n.id === "geb"),
+                    "geb2": godsData.nodes.find(n => n.id === "geb"),
+                    "nut": godsData.nodes.find(n => n.id === "nut"),
+                    "osiris": godsData.nodes.find(n => n.id === "osiris"),
+                    "osiris2": godsData.nodes.find(n => n.id === "osiris"),
+                    "isis": godsData.nodes.find(n => n.id === "isis"),
+                    "isis2": godsData.nodes.find(n => n.id === "isis"),
+                    "seth": godsData.nodes.find(n => n.id === "seth"),
+                    "seth2": godsData.nodes.find(n => n.id === "seth"),
+                    "nephthys": godsData.nodes.find(n => n.id === "nephthys"),
+                    "nephthys2": godsData.nodes.find(n => n.id === "nephthys"),
+                    "horus": godsData.nodes.find(n => n.id === "horus"),
+                    "anubis": godsData.nodes.find(n => n.id === "anubis")
+                };
+                return nodeMap[id] || { name: id, radius: 25, group: 1 };
+            }
+
+            node.each(function(d) {
+                const data = getNodeData(d.data.id);
+                d.data.fullData = data;
+            });
+
+            node.append("circle")
+                .attr("r", d => d.data.fullData.radius || 25)
+                .attr("fill", d => colors[d.data.fullData.group] || "#FFD700")
+                .attr("stroke", "#fff")
+                .attr("stroke-width", 2)
+                .on("click", (e, d) => showGodDetail(d.data.fullData));
+
+            node.append("text")
+                .attr("dy", d => (d.data.fullData.radius || 25) + 15)
+                .attr("text-anchor", "middle")
+                .attr("fill", "#fff")
+                .attr("font-size", "12px")
+                .text(d => d.data.fullData.name || d.data.name);
+
+            // 居中显示
+            const bounds = g.node().getBBox();
+            const fullWidth = document.getElementById('graph-svg').clientWidth;
+            const midX = bounds.x + bounds.width / 2;
+
+            svg.transition().duration(750).call(
+                zoom.transform,
+                d3.zoomIdentity.translate(fullWidth / 2 - midX, 50).scale(0.8)
+            );
+        }
+
+        // 初始化时间线
+        function initTimeline() {
+            const container = document.getElementById('timelineContainer');
+            container.innerHTML = `
+                <h2 style="color: #d4af37; margin-bottom: 20px;">埃及神祇崇拜历史时间线</h2>
+
+                <div class="timeline-item">
+                    <div class="timeline-period">前王朝<br>~3100 BCE</div>
+                    <div class="timeline-content">
+                        <div class="timeline-title">早期动物神崇拜</div>
+                        <div class="timeline-desc">
+                            各诺姆（州）崇拜本地动物神：荷鲁斯（鹰）、奈赫贝特（秃鹫）、瓦吉特（眼镜蛇）、
+                            索贝克（鳄鱼）、赛特（赛特兽）等。神祇形象多为动物或兽首人身。
+                        </div>
+                    </div>
+                </div>
+
+                <div class="timeline-item">
+                    <div class="timeline-period">早王朝<br>3100-2686 BCE</div>
+                    <div class="timeline-content">
+                        <div class="timeline-title">赫里奥波利斯神学体系化</div>
+                        <div class="timeline-desc">
+                            <strong>九柱神(Ennead)</strong>体系形成，阿图姆-拉成为创世主神。
+                            奥西里斯神话开始流传，王权与荷鲁斯神紧密结合，法老被视为荷鲁斯化身。
+                        </div>
+                    </div>
+                </div>
+
+                <div class="timeline-item">
+                    <div class="timeline-period">古王国<br>2686-2181 BCE</div>
+                    <div class="timeline-content">
+                        <div class="timeline-title">孟菲斯神学与太阳神崇拜高峰</div>
+                        <div class="timeline-desc">
+                            <strong>普塔</strong>成为孟菲斯主神，发展出独特的创世神学（心舌创世）。
+                            拉神崇拜达到顶峰，法老自称"拉之子"。建造太阳神庙，
+                            <strong>伊姆霍特普</strong>被神化为医药之神。
+                        </div>
+                    </div>
+                </div>
+
+                <div class="timeline-item">
+                    <div class="timeline-period">中王国<br>2055-1650 BCE</div>
+                    <div class="timeline-content">
+                        <div class="timeline-title">奥西里斯信仰普及与底比斯崛起</div>
+                        <div class="timeline-desc">
+                            奥西里斯从王族神转变为全民的复活与审判之神，
+                            <strong>阿努比斯</strong>地位上升。
+                            底比斯（今卢克索）开始崛起，<strong>蒙图</strong>战神崇拜兴盛。
+                            文学作品中出现大量智慧神<strong>托特</strong>的形象。
+                        </div>
+                    </div>
+                </div>
+
+                <div class="timeline-item">
+                    <div class="timeline-period">新王国<br>1550-1077 BCE</div>
+                    <div class="timeline-content">
+                        <div class="timeline-title">阿蒙神至高无上与阿顿改革</div>
+                        <div class="timeline-desc">
+                            <strong>阿蒙-拉</strong>成为国家最高神，底比斯三神（阿蒙、穆特、孔苏）体系完善。
+                            阿蒙神庙势力膨胀，引发<strong>阿肯那顿改革</strong>（1353-1336 BCE）：
+                            独尊<strong>阿顿</strong>神，压制其他神祇，建立新首都阿马尔纳。改革失败后传统信仰恢复。
+                        </div>
+                    </div>
+                </div>
+
+                <div class="timeline-item">
+                    <div class="timeline-period">晚期<br>664-332 BCE</div>
+                    <div class="timeline-content">
+                        <div class="timeline-title">外来统治与神祇融合</div>
+                        <div class="timeline-desc">
+                            努比亚、亚述、波斯统治期间，埃及神祇与外来信仰融合。
+                            <strong>伊西斯</strong>崇拜传播至地中海世界，
+                            <strong>塞拉皮斯</strong>（Serapis）神创造（奥西里斯+阿匹斯公牛+希腊宙斯），
+                            成为希腊-埃及融合的代表。
+                        </div>
+                    </div>
+                </div>
+
+                <div class="timeline-item">
+                    <div class="timeline-period">希腊罗马<br>332 BCE-391 CE</div>
+                    <div class="timeline-content">
+                        <div class="timeline-title">基督教兴起与古埃及宗教终结</div>
+                        <div class="timeline-desc">
+                            亚历山大征服后，希腊神与埃及神对应（宙斯=阿蒙，哈迪斯=奥西里斯）。
+                            罗马帝国时期，伊西斯崇拜与基督教圣母崇拜竞争。
+                            公元391年，狄奥多西一世颁布敕令关闭异教神庙，
+                            <strong>菲莱岛伊西斯神庙</strong>（约535 CE）成为最后坚持的古埃及宗教据点。
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // 控制功能
+        function resetZoom() {
+            svg.transition().duration(750).call(zoom.transform, d3.zoomIdentity);
+        }
+
+        function toggleSidebar() {
+            const sidebar = document.querySelector('.sidebar');
+            const isOpen = sidebar.classList.contains('open');
+
+            if (isOpen) {
+                sidebar.classList.remove('open');
+            } else {
+                sidebar.classList.add('open');
+            }
+
+            // 阻止事件冒泡，避免立即触发document点击
+            event.stopPropagation();
+        }
+
+        // 点击主内容区关闭侧边栏
+        document.addEventListener('click', function(e) {
+            const sidebar = document.querySelector('.sidebar');
+            const menuBtn = document.querySelector('.control-btn[title="切换侧边栏"]');
+
+            // 如果点击的不是侧边栏内部，也不是菜单按钮，则关闭侧边栏
+            if (sidebar && sidebar.classList.contains('open')) {
+                if (!sidebar.contains(e.target) && e.target !== menuBtn && !menuBtn.contains(e.target)) {
+                    sidebar.classList.remove('open');
+                }
+            }
+        });
+
+        // 响应式调整
+        window.addEventListener('resize', () => {
+            if (currentView === 'network' && simulation) {
+                const width = document.getElementById('graph-svg').clientWidth;
+                const height = document.getElementById('graph-svg').clientHeight;
+                simulation.force("center", d3.forceCenter(width / 2, height / 2));
+                simulation.alpha(0.3).restart();
+            }
+        });
+    </script>
+</body>
+</html>
